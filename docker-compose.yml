@@ -1,0 +1,170 @@
+# VTP — complete local environment.
+#   docker compose up --build -d
+# Every value below can be overridden from a .env file (see .env.example).
+# The defaults are for local demos only — never use them in a shared environment.
+
+name: vtp
+
+x-db-url: &db-url postgresql://${POSTGRES_USER:-vtp}:${POSTGRES_PASSWORD:-vtp_local_dev_pw}@postgres:5432/${POSTGRES_DB:-vehicle_transport}?schema=public
+x-redis-url: &redis-url redis://:${REDIS_PASSWORD:-vtp_local_redis_pw}@redis:6379
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vtp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vtp_local_dev_pw}
+      POSTGRES_DB: ${POSTGRES_DB:-vehicle_transport}
+      TZ: UTC
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks: [backend]
+    stop_grace_period: 30s
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-vtp_local_redis_pw}
+    # AOF persistence keeps queued jobs across restarts; BullMQ requires noeviction.
+    command: >
+      sh -c 'exec redis-server --requirepass "$$REDIS_PASSWORD"
+      --appendonly yes --appendfsync everysec
+      --save 300 10 --maxmemory-policy noeviction'
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [backend]
+    logging: *logging
+
+  # One-shot: apply Prisma migrations, then seed (both idempotent / safe to rerun).
+  db-init:
+    image: vtp/api:local
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: prod
+    working_dir: /app/packages/database
+    command: ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node dist/src/seed/index.js"]
+    environment:
+      DATABASE_URL: *db-url
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-VtpDemo2026!}
+      SEED_FORCE: ${SEED_FORCE:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [backend]
+    logging: *logging
+
+  api:
+    image: vtp/api:local
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: prod
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      API_PORT: 3001
+      DATABASE_URL: *db-url
+      REDIS_URL: *redis-url
+      JWT_SECRET: ${JWT_SECRET:-local-dev-only-jwt-secret-change-me-0123456789abcdef}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      UPLOAD_DIR: /app/uploads
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-8}
+    ports:
+      - "${API_HOST_PORT:-3001}:3001"
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/api/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [backend, frontend]
+    stop_grace_period: 30s
+    logging: *logging
+
+  worker:
+    image: vtp/worker:local
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+      target: prod
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: *db-url
+      REDIS_URL: *redis-url
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-5}
+      WORKER_SIMULATE_FAILURE_RATE: ${WORKER_SIMULATE_FAILURE_RATE:-0}
+    depends_on:
+      redis:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+    networks: [backend]
+    stop_grace_period: 30s
+    logging: *logging
+
+  web:
+    image: vtp/web:local
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: prod
+      args:
+        API_INTERNAL_URL: http://api:3001
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+    ports:
+      - "${WEB_HOST_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [frontend]
+    stop_grace_period: 15s
+    logging: *logging
+
+networks:
+  # Data stores are reachable only from the API, worker and init job.
+  backend:
+    internal: true
+  frontend: {}
+
+volumes:
+  pgdata:
+  redisdata:
+  uploads:

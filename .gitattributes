@@ -1,0 +1,7 @@
+# Shell scripts and Dockerfiles run inside Linux containers: always LF.
+* text=auto eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

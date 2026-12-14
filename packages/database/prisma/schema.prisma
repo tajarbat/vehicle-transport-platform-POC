@@ -1,0 +1,493 @@
+// VTP — vehicle transport & dispatch platform
+// Money is stored as integer cents (CAD) to avoid floating-point rounding.
+
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../generated/client"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ──────────────────────────────────────────────────────────────────
+
+enum RoleName {
+  ADMIN
+  WAREHOUSE_MANAGER
+  DISPATCHER
+  FINANCE_MANAGER
+}
+
+enum VehicleStatus {
+  EXPECTED
+  ARRIVED
+  AWAITING_INSPECTION
+  INSPECTION_IN_PROGRESS
+  INSPECTION_COMPLETED
+  READY_FOR_DISPATCH
+  ASSIGNED_TO_DRIVER
+  DISPATCHED
+  DELIVERED
+}
+
+enum InspectionKind {
+  ARRIVAL
+  FULL
+}
+
+enum InspectionStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ConditionRating {
+  EXCELLENT
+  GOOD
+  FAIR
+  POOR
+}
+
+enum OrderStatus {
+  BOOKED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum ServiceType {
+  OPEN_CARRIER
+  ENCLOSED_CARRIER
+  EXPEDITED
+}
+
+enum CustomerType {
+  DEALERSHIP
+  AUCTION
+  RENTAL_FLEET
+  LEASING
+  MANUFACTURER
+  PRIVATE
+}
+
+enum LocationType {
+  OUTDOOR
+  COVERED
+  INDOOR
+  INSPECTION_BAY
+}
+
+enum DriverStatus {
+  AVAILABLE
+  ASSIGNED
+  ON_TRIP
+  OFF_DUTY
+}
+
+enum DispatchStatus {
+  SCHEDULED
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum PaymentMethod {
+  EFT
+  CHEQUE
+  CREDIT_CARD
+  WIRE
+}
+
+enum NotificationType {
+  VEHICLE_STATUS
+  DISPATCH
+  INVOICE
+  SYSTEM
+}
+
+// ─── Identity & access ──────────────────────────────────────────────────────
+
+model Role {
+  id          String   @id @default(uuid())
+  name        RoleName @unique
+  label       String
+  description String
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  title        String?
+  phone        String?
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  roleId       String
+  role         Role      @relation(fields: [roleId], references: [id])
+  warehouseId  String?
+  warehouse    Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+
+  inspections       VehicleInspection[]
+  activities        ActivityLog[]
+  dispatchesCreated Dispatch[]
+  paymentsRecorded  Payment[]
+  photosUploaded    InspectionPhoto[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([roleId])
+}
+
+// ─── Customers & orders ─────────────────────────────────────────────────────
+
+model Customer {
+  id               String       @id @default(uuid())
+  code             String       @unique
+  name             String
+  type             CustomerType
+  contactName      String
+  email            String
+  phone            String
+  billingAddress   String
+  city             String
+  province         String       @db.Char(2)
+  postalCode       String
+  gstNumber        String?
+  paymentTermsDays Int          @default(30)
+  orders           TransportOrder[]
+  invoices         Invoice[]
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([name])
+}
+
+model TransportOrder {
+  id                    String      @id @default(uuid())
+  orderNumber           String      @unique
+  customerId            String
+  customer              Customer    @relation(fields: [customerId], references: [id])
+  status                OrderStatus @default(BOOKED)
+  serviceType           ServiceType @default(OPEN_CARRIER)
+  pickupAddress         String
+  pickupCity            String
+  pickupProvince        String      @db.Char(2)
+  deliveryAddress       String
+  deliveryCity          String
+  deliveryProvince      String      @db.Char(2)
+  distanceKm            Int
+  ratePerVehicleCents   Int
+  requestedPickupDate   DateTime?
+  requestedDeliveryDate DateTime?
+  customerReference     String?
+  notes                 String?
+
+  vehicles   Vehicle[]
+  dispatches Dispatch[]
+  invoice    Invoice?
+  activities ActivityLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ─── Warehousing ────────────────────────────────────────────────────────────
+
+model Warehouse {
+  id         String              @id @default(uuid())
+  code       String              @unique
+  name       String
+  address    String
+  city       String
+  province   String              @db.Char(2)
+  postalCode String
+  phone      String?
+  locations  WarehouseLocation[]
+  vehicles   Vehicle[]
+  staff      User[]
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+}
+
+model WarehouseLocation {
+  id          String       @id @default(uuid())
+  warehouseId String
+  warehouse   Warehouse    @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  code        String
+  zone        String
+  type        LocationType @default(OUTDOOR)
+  isActive    Boolean      @default(true)
+  vehicle     Vehicle?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([warehouseId, code])
+  @@index([warehouseId, zone])
+}
+
+// ─── Vehicles & inspections ─────────────────────────────────────────────────
+
+model Vehicle {
+  id               String        @id @default(uuid())
+  stockNumber      String        @unique
+  vin              String        @unique @db.VarChar(17)
+  make             String
+  model            String
+  year             Int
+  color            String
+  trim             String?
+  odometerKm       Int?
+  status           VehicleStatus @default(EXPECTED)
+  transportOrderId String
+  transportOrder   TransportOrder @relation(fields: [transportOrderId], references: [id])
+  warehouseId      String?
+  warehouse        Warehouse?    @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  /// A yard slot holds at most one vehicle.
+  locationId       String?       @unique
+  location         WarehouseLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  expectedAt       DateTime?
+  arrivedAt        DateTime?
+  deliveredAt      DateTime?
+  conditionSummary ConditionRating?
+  intakeNotes      String?
+
+  inspections VehicleInspection[]
+  dispatches  DispatchVehicle[]
+  activities  ActivityLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([warehouseId, status])
+  @@index([transportOrderId])
+  @@index([arrivedAt])
+  @@index([make, model])
+}
+
+model VehicleInspection {
+  id                 String           @id @default(uuid())
+  vehicleId          String
+  vehicle            Vehicle          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  kind               InspectionKind   @default(FULL)
+  status             InspectionStatus @default(IN_PROGRESS)
+  inspectorId        String?
+  inspector          User?            @relation(fields: [inspectorId], references: [id], onDelete: SetNull)
+  exteriorCondition  ConditionRating?
+  interiorCondition  ConditionRating?
+  odometerKm         Int?
+  fuelLevelPct       Int?
+  keysCount          Int?
+  /// Array of { area, type, severity, note? }
+  damages            Json             @default("[]")
+  missingAccessories String[]         @default([])
+  notes              String?
+  startedAt          DateTime         @default(now())
+  completedAt        DateTime?
+  photos             InspectionPhoto[]
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@index([vehicleId, startedAt])
+  @@index([status])
+}
+
+model InspectionPhoto {
+  id           String            @id @default(uuid())
+  inspectionId String
+  inspection   VehicleInspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  url          String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  caption      String?
+  uploadedById String?
+  uploadedBy   User?             @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime          @default(now())
+
+  @@index([inspectionId])
+}
+
+// ─── Dispatch ───────────────────────────────────────────────────────────────
+
+model Driver {
+  id             String       @id @default(uuid())
+  employeeNumber String       @unique
+  firstName      String
+  lastName       String
+  phone          String
+  email          String       @unique
+  licenseClass   String
+  licenseExpiry  DateTime
+  truckUnit      String
+  trailerType    String
+  capacity       Int
+  homeBase       String
+  province       String       @db.Char(2)
+  status         DriverStatus @default(AVAILABLE)
+  rating         Float?
+  dispatches     Dispatch[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([status])
+}
+
+model Dispatch {
+  id                  String         @id @default(uuid())
+  dispatchNumber      String         @unique
+  driverId            String
+  driver              Driver         @relation(fields: [driverId], references: [id])
+  transportOrderId    String
+  transportOrder      TransportOrder @relation(fields: [transportOrderId], references: [id])
+  status              DispatchStatus @default(SCHEDULED)
+  originName          String
+  originAddress       String
+  originCity          String
+  originProvince      String         @db.Char(2)
+  destinationAddress  String
+  destinationCity     String
+  destinationProvince String         @db.Char(2)
+  distanceKm          Int
+  scheduledAt         DateTime
+  departedAt          DateTime?
+  estimatedArrivalAt  DateTime?
+  deliveredAt         DateTime?
+  cancelledAt         DateTime?
+  notes               String?
+  createdById         String?
+  createdBy           User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  vehicles            DispatchVehicle[]
+  activities          ActivityLog[]
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@index([driverId, status])
+  @@index([status, scheduledAt])
+  @@index([transportOrderId])
+}
+
+model DispatchVehicle {
+  dispatchId String
+  dispatch   Dispatch @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  vehicleId  String
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@id([dispatchId, vehicleId])
+  @@index([vehicleId])
+}
+
+// ─── Finance ────────────────────────────────────────────────────────────────
+
+model Invoice {
+  id                 String         @id @default(uuid())
+  invoiceNumber      String         @unique
+  transportOrderId   String         @unique
+  transportOrder     TransportOrder @relation(fields: [transportOrderId], references: [id])
+  customerId         String
+  customer           Customer       @relation(fields: [customerId], references: [id])
+  status             InvoiceStatus  @default(DRAFT)
+  issueDate          DateTime
+  dueDate            DateTime
+  /// Array of { description, quantity, unitCents, amountCents, vehicleId? }
+  lineItems          Json
+  subtotalCents      Int
+  fuelSurchargeCents Int
+  taxLabel           String
+  taxRateBps         Int
+  taxCents           Int
+  totalCents         Int
+  paidCents          Int            @default(0)
+  notes              String?
+  generatedBy        String         @default("SYSTEM")
+  payments           Payment[]
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@index([customerId])
+  @@index([status, dueDate])
+}
+
+model Payment {
+  id           String        @id @default(uuid())
+  invoiceId    String
+  invoice      Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amountCents  Int
+  method       PaymentMethod
+  reference    String
+  receivedAt   DateTime
+  notes        String?
+  recordedById String?
+  recordedBy   User?         @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime      @default(now())
+
+  @@index([invoiceId])
+}
+
+// ─── Audit, notifications & sequences ───────────────────────────────────────
+
+model ActivityLog {
+  id               String          @id @default(uuid())
+  action           String
+  entityType       String
+  entityId         String
+  message          String
+  fromStatus       String?
+  toStatus         String?
+  metadata         Json?
+  userId           String?
+  user             User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  vehicleId        String?
+  vehicle          Vehicle?        @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  dispatchId       String?
+  dispatch         Dispatch?       @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  transportOrderId String?
+  transportOrder   TransportOrder? @relation(fields: [transportOrderId], references: [id], onDelete: Cascade)
+  createdAt        DateTime        @default(now())
+
+  @@index([createdAt])
+  @@index([vehicleId, createdAt])
+  @@index([dispatchId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model Notification {
+  id         String           @id @default(uuid())
+  type       NotificationType
+  title      String
+  body       String
+  link       String?
+  targetRole RoleName
+  readAt     DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@index([targetRole, createdAt])
+}
+
+/// Human-readable document numbers (orders, stock numbers, dispatches, invoices).
+model Sequence {
+  key   String @id
+  value Int
+}

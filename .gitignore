@@ -1,0 +1,34 @@
+node_modules/
+.pnpm-store/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Prisma generated client
+packages/database/generated/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Runtime data
+uploads/
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+
+# Keys / certificates
+*.pem
+*.key
+*.p12
+jd.prompt

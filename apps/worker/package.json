@@ -1,0 +1,24 @@
+{
+  "name": "@vtp/worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BullMQ background worker: notifications, invoice generation, overdue sweeps",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput & node --watch-path=dist dist/main.js",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@vtp/database": "workspace:*",
+    "@vtp/shared": "workspace:*",
+    "bullmq": "^5.56.0",
+    "ioredis": "^5.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@vtp/config": "workspace:*",
+    "typescript": "~5.9.3"
+  }
+}

@@ -1,0 +1,56 @@
+# Development overrides: hot reload + database/redis ports exposed for debugging.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# Source folders are bind-mounted; dependencies stay inside the images.
+# Changes to packages/shared or the Prisma schema require a rebuild (--build).
+
+services:
+  postgres:
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+
+  redis:
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+
+  db-init:
+    image: vtp/api:dev
+    build:
+      target: dev
+    command: ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node dist/src/seed/index.js"]
+
+  api:
+    image: vtp/api:dev
+    build:
+      target: dev
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./apps/api/src:/app/apps/api/src
+    healthcheck:
+      start_period: 90s
+
+  worker:
+    image: vtp/worker:dev
+    build:
+      target: dev
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./apps/worker/src:/app/apps/worker/src
+
+  web:
+    image: vtp/web:dev
+    build:
+      target: dev
+    environment:
+      NODE_ENV: development
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - ./apps/web/src:/app/apps/web/src
+    healthcheck:
+      start_period: 120s
+
+# The internal backend network blocks host port publishing, so open it up in dev.
+networks:
+  backend:
+    internal: false

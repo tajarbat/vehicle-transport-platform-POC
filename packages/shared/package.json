@@ -1,0 +1,20 @@
+{
+  "name": "@vtp/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Domain constants, status machine, pricing and queue contracts shared by web, api and worker",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@vtp/config": "workspace:*",
+    "typescript": "~5.9.3"
+  }
+}
