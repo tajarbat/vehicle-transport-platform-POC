@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# BullMQ worker — multi-stage build. Build context: repository root.
+# BullMQ worker: multi-stage build. Build context: repository root.
 
 ARG NODE_IMAGE=node:22-alpine
 

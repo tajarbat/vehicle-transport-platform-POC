@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# NestJS API — multi-stage build. Build context: repository root.
+# NestJS API: multi-stage build. Build context: repository root.
 # Also used by the `db-init` service (Prisma migrations + seed).
 
 ARG NODE_IMAGE=node:22-alpine

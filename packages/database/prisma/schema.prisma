@@ -1,4 +1,4 @@
-// VTP — vehicle transport & dispatch platform
+// VTP: vehicle transport & dispatch platform
 // Money is stored as integer cents (CAD) to avoid floating-point rounding.
 
 generator client {

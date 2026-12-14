@@ -1,4 +1,4 @@
-# VTP — Vehicle Transport Platform (POC)
+# VTP: Vehicle Transport Platform (POC)
 
 A containerized proof of concept for a Canadian vehicle logistics company. It covers terminal (warehouse) operations, dispatch and billing, with role-based access.
 
@@ -13,7 +13,7 @@ A containerized proof of concept for a Canadian vehicle logistics company. It co
 The only requirement is Docker Desktop (or Docker Engine with Compose v2). You don't need Node or PostgreSQL on the host.
 
 ```bash
-cp .env.example .env          # optional — sensible local defaults are built in
+cp .env.example .env          # optional; sensible local defaults are built in
 docker compose up --build -d
 ```
 

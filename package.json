@@ -2,7 +2,7 @@
   "name": "vehicle-transport-poc",
   "version": "0.1.0",
   "private": true,
-  "description": "VTP — vehicle transport & dispatch management platform (POC)",
+  "description": "VTP: vehicle transport & dispatch management platform (POC)",
   "packageManager": "pnpm@10.12.1",
   "engines": {
     "node": ">=22"

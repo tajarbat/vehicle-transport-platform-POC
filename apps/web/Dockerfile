@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Next.js frontend — standalone output. Build context: repository root.
+# Next.js frontend: standalone output. Build context: repository root.
 
 ARG NODE_IMAGE=node:22-alpine
 

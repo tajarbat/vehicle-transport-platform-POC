@@ -1,7 +1,7 @@
-# VTP — complete local environment.
+# VTP: complete local environment.
 #   docker compose up --build -d
 # Every value below can be overridden from a .env file (see .env.example).
-# The defaults are for local demos only — never use them in a shared environment.
+# The defaults are for local demos only. Never use them in a shared environment.
 
 name: vtp
 
