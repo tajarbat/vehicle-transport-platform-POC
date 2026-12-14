@@ -4,6 +4,10 @@ A containerized proof of concept for a Canadian vehicle logistics company. It co
 
 **Stack:** Next.js 16 / React 19 / Tailwind · NestJS 11 / Prisma 6 · PostgreSQL 17 · Redis 7 + BullMQ · pnpm monorepo · Docker Compose
 
+**📖 [Walkthrough with screenshots](docs/WALKTHROUGH.md)** · [PDF version](docs/VTP-POC-Walkthrough.pdf)
+
+![Warehouse Manager dashboard](docs/screenshots/02-warehouse-dashboard.jpg)
+
 ## Quick start
 
 The only requirement is Docker Desktop (or Docker Engine with Compose v2). You don't need Node or PostgreSQL on the host.
